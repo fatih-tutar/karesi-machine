@@ -30,6 +30,7 @@ class ProjectController extends Controller
             $outgoing = (float) $project->outgoing;
             $incomingUsd = (float) $project->incoming_usd;
             $outgoingUsd = (float) $project->outgoing_usd;
+            $sales = $project->salesForProfit($incoming);
 
             return (object) [
                 'project' => $project,
@@ -37,9 +38,10 @@ class ProjectController extends Controller
                 'outgoing' => $outgoing,
                 'incoming_usd' => $incomingUsd,
                 'outgoing_usd' => $outgoingUsd,
-                'profit' => $incoming - $outgoing,
+                'sales' => $sales,
+                'profit' => $sales - $outgoing,
                 'profit_usd' => $incomingUsd - $outgoingUsd,
-                'profit_percent' => $outgoing > 0 ? ($incoming / $outgoing) * 100 : null,
+                'profit_percent' => $outgoing > 0 ? (($sales - $outgoing) / $outgoing) * 100 : null,
             ];
         });
 
@@ -52,7 +54,9 @@ class ProjectController extends Controller
         return view('admin.projects.index', [
             'rows' => $rows,
             'profitChartLabels' => $chartRows->map(fn ($r) => $r->project->name)->all(),
-            'profitChartValues' => $chartRows->map(fn ($r) => round((($r->incoming - $r->outgoing) / $r->outgoing) * 100, 2))->all(),
+            'profitChartValues' => $chartRows->map(fn ($r) => round($r->profit_percent, 2))->all(),
+            'profitChartOutgoing' => $chartRows->map(fn ($r) => round($r->outgoing, 2))->all(),
+            'profitChartIncoming' => $chartRows->map(fn ($r) => round($r->sales, 2))->all(),
         ]);
     }
 
@@ -69,6 +73,7 @@ class ProjectController extends Controller
 
         $outgoing = (float) $entries->where('type', AccountingEntry::TYPE_EXPENSE)->sum('amount_try');
         $incoming = (float) $entries->where('type', AccountingEntry::TYPE_INCOME)->sum('amount_try');
+        $sales = $project->salesForProfit($incoming);
 
         $otherProjects = Project::active()
             ->where('id', '!=', $project->id)
@@ -81,7 +86,8 @@ class ProjectController extends Controller
             'otherProjects' => $otherProjects,
             'outgoing' => $outgoing,
             'incoming' => $incoming,
-            'profitPercent' => $outgoing > 0 ? (($incoming - $outgoing) / $outgoing) * 100 : null,
+            'sales' => $sales,
+            'profitPercent' => $outgoing > 0 ? (($sales - $outgoing) / $outgoing) * 100 : null,
             ...AccountingController::selectLists(),
         ]);
     }
@@ -132,11 +138,15 @@ class ProjectController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'recorded_on' => ['required', 'date'],
+            'sale_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $project->update([
             'name' => $data['name'],
             'recorded_on' => $data['recorded_on'],
+            'sale_amount' => $data['sale_amount'] !== null && $data['sale_amount'] !== ''
+                ? $data['sale_amount']
+                : null,
             'include_in_reports' => $request->boolean('include_in_reports'),
             'show_in_profit_chart' => $request->boolean('show_in_profit_chart'),
             'is_sold' => $request->boolean('is_sold'),

@@ -164,12 +164,18 @@ class AdminPagesTest extends TestCase
         $this->post('/projects', ['name' => 'Proje'])->assertRedirect('/projects');
         $project = Project::first();
         $this->put("/projects/{$project->id}", [
-            'name' => 'Proje2', 'recorded_on' => '2026-03-01', 'is_sold' => 1, 'show_in_profit_chart' => 1,
+            'name' => 'Proje2',
+            'recorded_on' => '2026-03-01',
+            'sale_amount' => '2500000',
+            'is_sold' => 1,
+            'show_in_profit_chart' => 1,
         ])->assertRedirect('/projects');
         $project->refresh();
         $this->assertTrue($project->is_sold);
         $this->assertTrue($project->show_in_profit_chart);
         $this->assertFalse($project->include_in_reports);
+        $this->assertSame('2500000.00', (string) $project->sale_amount);
+        $this->assertSame(2500000.0, $project->salesForProfit(100000.0));
         $this->delete("/projects/{$project->id}");
         $this->assertTrue($project->fresh()->is_deleted);
     }

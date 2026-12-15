@@ -10,12 +10,17 @@
             <div class="text-center"><div style="font-weight:bold; font-size:14px;">📦 Maliyet: {{ number_format($outgoing, 0, ',', '.') }} TL</div></div>
         </div>
         <div class="card text-bg-success p-2" style="min-width: 95px; font-size:12px;">
-            <div class="text-center"><div style="font-weight:bold; font-size:14px;">💰 Satış: {{ number_format($incoming, 0, ',', '.') }} TL</div></div>
+            <div class="text-center">
+                <div style="font-weight:bold; font-size:14px;">💰 Satış: {{ number_format($sales, 0, ',', '.') }} TL</div>
+                @if ($project->sale_amount !== null)
+                    <div class="small opacity-75">Tahsilat: {{ number_format($incoming, 0, ',', '.') }} TL</div>
+                @endif
+            </div>
         </div>
         <div class="card text-bg-primary p-2" style="min-width: 95px; font-size:12px;">
             <div class="text-center">
                 <div style="font-weight:bold; font-size:14px;">
-                    💹 Kâr: {{ number_format($incoming - $outgoing, 0, ',', '.') }} TL
+                    💹 Kâr: {{ number_format($sales - $outgoing, 0, ',', '.') }} TL
                     @if ($profitPercent !== null)(%{{ round($profitPercent) }})@endif
                 </div>
             </div>
