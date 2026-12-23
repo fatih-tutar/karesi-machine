@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\PreventSearchIndexing;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +16,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Railway (and similar) terminate TLS at the edge; trust X-Forwarded-* so
         // asset()/url() generate https:// links instead of mixed-content http://.
         $middleware->trustProxies(at: '*');
+
+        $middleware->web(append: [
+            PreventSearchIndexing::class,
+        ]);
 
         $middleware->redirectUsersTo('/accounting');
     })

@@ -14,6 +14,23 @@ class SeoController extends Controller
         $body = <<<TXT
 User-agent: *
 Allow: /
+Allow: /deneme
+Allow: /referanslar
+Allow: /iletisim
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /confirm-password
+Disallow: /verify-email
+Disallow: /dashboard
+Disallow: /accounting
+Disallow: /materials
+Disallow: /companies
+Disallow: /projects
+Disallow: /machines
+Disallow: /finance
+Disallow: /profile
 
 Sitemap: {$siteUrl}/sitemap.xml
 

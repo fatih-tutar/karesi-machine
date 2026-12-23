@@ -44,7 +44,19 @@ class PublicPagesTest extends TestCase
 
         $this->get('/robots.txt')
             ->assertOk()
-            ->assertSee('Sitemap: https://karesimakine.com/sitemap.xml', false);
+            ->assertSee('Sitemap: https://karesimakine.com/sitemap.xml', false)
+            ->assertSee('Disallow: /login', false)
+            ->assertSee('Disallow: /accounting', false);
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee('<meta name="robots" content="noindex, nofollow">', false);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertHeaderMissing('X-Robots-Tag')
+            ->assertSee('index, follow', false);
     }
 
     public function test_reference_videos_come_from_machines_ordered_by_sort_order_desc(): void
