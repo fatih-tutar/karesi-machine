@@ -91,8 +91,9 @@ class AdminPagesTest extends TestCase
             'is_deleted' => false,
         ]);
 
-        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 250]);
-        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 750]);
+        $this->entry(['project_id' => $project->id, 'amount_try' => 500, 'recorded_on' => '2026-01-10']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 250, 'recorded_on' => '2026-01-15']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 750, 'recorded_on' => '2026-03-01']);
         $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $second->id, 'amount_try' => 400]);
         $this->entry(['project_id' => $second->id, 'amount_try' => 600]);
 
@@ -103,11 +104,30 @@ class AdminPagesTest extends TestCase
             ->assertOk()
             ->getContent();
 
+        // Replacement tape (750) is ignored: Hatay 250/750 = 33.33, Ankara 400/1000 = 40, average 36.67.
         $this->assertStringNotContainsString('"Ortalama"', $html);
-        $this->assertStringContainsString('"average":70', $html);
+        $this->assertStringContainsString('"average":36.67', $html);
         $this->assertStringContainsString('productCompareTooltip', $html);
         $this->assertStringContainsString('Ortalama', $html);
         $this->assertStringContainsString('Fark', $html);
+    }
+
+    public function test_material_chart_counts_only_first_project_entry(): void
+    {
+        [$material, , $company, $project] = $this->seedDomain();
+
+        $this->entry(['project_id' => $project->id, 'amount_try' => 500, 'amount_usd' => 10, 'recorded_on' => '2026-01-10']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 250, 'amount_usd' => 5, 'recorded_on' => '2026-01-15']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 750, 'amount_usd' => 15, 'recorded_on' => '2026-03-01']);
+
+        $html = $this->actingAs(User::factory()->create())
+            ->get("/materials/{$material->id}")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('"percent":33.33', $html);
+        $this->assertStringContainsString('"product_try":250', $html);
+        $this->assertStringNotContainsString('"product_try":1000', $html);
     }
 
     public function test_accounting_crud_soft_delete_and_usd_rate(): void

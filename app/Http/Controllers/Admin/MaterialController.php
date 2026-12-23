@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AccountingEntry;
 use App\Models\Material;
+use App\Support\ChartExpenseTotals;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -87,56 +88,58 @@ class MaterialController extends Controller
     {
         $perProject = [];
 
+        $projectNames = [];
         foreach ($entries as $entry) {
-            if (! $entry->project_id) {
-                continue;
-            }
-
-            $perProject[$entry->project_id] ??= [
-                'name' => $entry->project?->name ?? '-',
-                'product_try' => 0,
-                'product_usd' => 0,
-                'first_date' => $entry->recorded_on,
-            ];
-
-            $perProject[$entry->project_id]['product_try'] += $entry->amount_try;
-            $perProject[$entry->project_id]['product_usd'] += (float) $entry->amount_usd;
-
-            if ($entry->recorded_on->lt($perProject[$entry->project_id]['first_date'])) {
-                $perProject[$entry->project_id]['first_date'] = $entry->recorded_on;
+            if ($entry->project_id) {
+                $projectNames[$entry->project_id] = $entry->project?->name ?? '-';
             }
         }
 
-        uasort($perProject, fn ($a, $b) => $a['first_date'] <=> $b['first_date']);
+        $countable = ChartExpenseTotals::countableExpenses(array_keys($projectNames));
+        $projectTotals = [];
 
-        $totals = AccountingEntry::active()
-            ->where('type', AccountingEntry::TYPE_EXPENSE)
-            ->whereIn('project_id', array_keys($perProject))
-            ->selectRaw('project_id, SUM(amount_try) AS total_try, SUM(amount_usd) AS total_usd')
-            ->groupBy('project_id')
-            ->get()
-            ->keyBy('project_id');
+        foreach ($countable as $entry) {
+            $projectTotals[$entry->project_id] ??= [
+                'total_try' => 0.0,
+                'total_usd' => 0.0,
+            ];
+            $projectTotals[$entry->project_id]['total_try'] += (float) $entry->amount_try;
+            $projectTotals[$entry->project_id]['total_usd'] += (float) $entry->amount_usd;
+
+            if ((int) $entry->material_id !== (int) $material->id) {
+                continue;
+            }
+
+            $perProject[$entry->project_id] = [
+                'name' => $projectNames[$entry->project_id] ?? '-',
+                'product_try' => (float) $entry->amount_try,
+                'product_usd' => (float) $entry->amount_usd,
+                'first_date' => $entry->recorded_on,
+            ];
+        }
+
+        uasort($perProject, fn ($a, $b) => $a['first_date'] <=> $b['first_date']);
 
         $labels = [];
         $percentages = [];
         $tooltips = [];
 
         foreach ($perProject as $projectId => $p) {
-            $sum = $totals->get($projectId);
+            $sum = $projectTotals[$projectId] ?? null;
 
-            if (! $sum || $sum->total_try <= 0) {
+            if (! $sum || $sum['total_try'] <= 0) {
                 continue;
             }
 
-            $percent = round(($p['product_try'] / $sum->total_try) * 100, 2);
+            $percent = round(($p['product_try'] / $sum['total_try']) * 100, 2);
 
             $labels[] = $p['name'];
             $percentages[] = $percent;
             $tooltips[] = [
                 'product_try' => $p['product_try'],
                 'product_usd' => round($p['product_usd'], 2),
-                'project_try' => (float) $sum->total_try,
-                'project_usd' => round((float) $sum->total_usd, 2),
+                'project_try' => $sum['total_try'],
+                'project_usd' => round($sum['total_usd'], 2),
                 'percent' => $percent,
                 'project_name' => $p['name'],
             ];

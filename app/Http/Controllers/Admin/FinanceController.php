@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountingEntry;
 use App\Models\Material;
 use App\Models\Project;
+use App\Support\ChartExpenseTotals;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -103,31 +104,30 @@ class FinanceController extends Controller
         $materials = Material::query()->where('include_in_reports', true)->pluck('name', 'id');
         $projects = Project::query()->where('include_in_reports', true)->pluck('name', 'id');
 
-        $productRows = AccountingEntry::active()
-            ->where('type', AccountingEntry::TYPE_EXPENSE)
-            ->whereIn('material_id', $materials->keys())
-            ->whereIn('project_id', $projects->keys())
-            ->selectRaw('project_id, material_id, SUM(amount_try) AS product_try')
-            ->groupBy('project_id', 'material_id')
-            ->get();
+        $countable = ChartExpenseTotals::countableExpenses($projects->keys()->all());
 
-        $projectTotals = AccountingEntry::active()
-            ->where('type', AccountingEntry::TYPE_EXPENSE)
-            ->whereIn('project_id', $projects->keys())
-            ->selectRaw('project_id, SUM(amount_try) AS total_try')
-            ->groupBy('project_id')
-            ->pluck('total_try', 'project_id');
+        $projectTotals = [];
+        $productTry = [];
+        foreach ($countable as $entry) {
+            $projectTotals[$entry->project_id] = ($projectTotals[$entry->project_id] ?? 0) + (float) $entry->amount_try;
+
+            if ($entry->material_id && $materials->has($entry->material_id)) {
+                $productTry[$entry->material_id][$entry->project_id] = (float) $entry->amount_try;
+            }
+        }
 
         $chartData = [];
-        foreach ($productRows as $r) {
-            if (! isset($projectTotals[$r->project_id]) || $projectTotals[$r->project_id] <= 0) {
-                continue;
+        foreach ($productTry as $materialId => $perProject) {
+            foreach ($perProject as $projectId => $amount) {
+                if (! isset($projectTotals[$projectId]) || $projectTotals[$projectId] <= 0) {
+                    continue;
+                }
+                $chartData[$materialId][$projectId] = round(($amount / $projectTotals[$projectId]) * 100, 2);
             }
-            $chartData[$r->material_id][$r->project_id] = round(($r->product_try / $projectTotals[$r->project_id]) * 100, 2);
         }
 
         $projectLabels = [];
-        foreach ($projectTotals->keys() as $projectId) {
+        foreach (array_keys($projectTotals) as $projectId) {
             $projectLabels[$projectId] = $projects[$projectId] ?? '-';
         }
 
