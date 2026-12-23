@@ -4,6 +4,7 @@ set -e
 cd /app
 
 php artisan migrate --force
+# Creates the admin only if missing; does not reset an existing password.
 php artisan db:seed --force
 
 php artisan config:cache

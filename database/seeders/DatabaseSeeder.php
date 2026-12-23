@@ -15,7 +15,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::query()->updateOrCreate(
+        // Create the admin only when missing. Never reset an existing password
+        // on deploy/restart — Railway runs db:seed on every boot.
+        User::query()->firstOrCreate(
             ['email' => env('ADMIN_EMAIL', 'admin@tradeops.test')],
             [
                 'name' => env('ADMIN_NAME', 'Admin'),
