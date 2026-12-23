@@ -15,6 +15,26 @@
         .tabs button.active { background:#0d6efd; color:white; }
         .tab-content { display:none; }
         .tab-content.active { display:block; }
+        #productCompareTooltip {
+            position: absolute;
+            pointer-events: none;
+            background: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+            padding: 8px 10px;
+            font-size: 12px;
+            z-index: 20;
+            min-width: 280px;
+            opacity: 0;
+            transition: opacity 0.08s ease;
+        }
+        #productCompareTooltip table { width: 100%; border-collapse: collapse; }
+        #productCompareTooltip th, #productCompareTooltip td { padding: 3px 8px; text-align: right; white-space: nowrap; }
+        #productCompareTooltip th:first-child, #productCompareTooltip td:first-child { text-align: left; }
+        #productCompareTooltip thead th { color: #6c757d; font-weight: 600; border-bottom: 1px solid #eee; }
+        #productCompareTooltip .diff-plus { color: #198754; font-weight: 600; }
+        #productCompareTooltip .diff-minus { color: #dc3545; font-weight: 600; }
     </style>
 @endpush
 
@@ -40,8 +60,9 @@
 </div>
 
 <div id="products" class="tab-content">
-    <div class="chart-container">
+    <div class="chart-container" style="position:relative;">
         <canvas id="productCompareChart" height="110"></canvas>
+        <div id="productCompareTooltip"></div>
     </div>
 </div>
 @endsection
@@ -79,15 +100,21 @@
     (function () {
         const labels = {!! json_encode($projectLabels, JSON_UNESCAPED_UNICODE) !!};
         const datasets = {!! json_encode($productDatasets, JSON_UNESCAPED_UNICODE) !!};
-        const averageIndex = labels.lastIndexOf('Ortalama');
+        const tooltipEl = document.getElementById('productCompareTooltip');
 
-        datasets.forEach(function (dataset) {
-            dataset.segment = {
-                borderColor: function (ctx) {
-                    return averageIndex >= 0 && ctx.p1DataIndex === averageIndex ? 'transparent' : undefined;
-                }
-            };
-        });
+        const formatPct = (value) => '%' + Number(value).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+        const formatDiff = (value) => {
+            const rounded = Math.round(value * 100) / 100;
+            const abs = Math.abs(rounded).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+            if (rounded > 0) return '+' + abs;
+            if (rounded < 0) return '-' + abs;
+            return '0';
+        };
+        const escapeHtml = (value) => String(value)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;');
 
         new Chart(document.getElementById('productCompareChart'), {
             type: 'line',
@@ -97,14 +124,41 @@
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
                     tooltip: {
-                        callbacks: {
-                            label: function (ctx) {
-                                if (ctx.parsed.y === null) return '';
-                                if (ctx.dataIndex === averageIndex) {
-                                    return ctx.dataset.label + ' ortalama: %' + ctx.parsed.y;
-                                }
-                                return ctx.dataset.label + ': %' + ctx.parsed.y;
+                        enabled: false,
+                        external: function (context) {
+                            const tooltip = context.tooltip;
+                            if (!tooltipEl || tooltip.opacity === 0) {
+                                tooltipEl.style.opacity = 0;
+                                return;
                             }
+
+                            const rows = (tooltip.dataPoints || [])
+                                .slice()
+                                .sort(function (a, b) {
+                                    return Number(b.parsed.y) - Number(a.parsed.y);
+                                })
+                                .map(function (point) {
+                                    const projectPct = Number(point.parsed.y);
+                                    const averagePct = Number(point.dataset.average ?? 0);
+                                    const diff = projectPct - averagePct;
+                                    const diffClass = diff > 0 ? 'diff-plus' : (diff < 0 ? 'diff-minus' : '');
+                                    return '<tr>'
+                                        + '<td>' + escapeHtml(point.dataset.label) + '</td>'
+                                        + '<td>' + formatPct(projectPct) + '</td>'
+                                        + '<td>' + formatPct(averagePct) + '</td>'
+                                        + '<td class="' + diffClass + '">' + formatDiff(diff) + '</td>'
+                                        + '</tr>';
+                                }).join('');
+
+                            tooltipEl.innerHTML = '<div style="font-weight:600;margin-bottom:6px;">' + escapeHtml(tooltip.title?.[0] || '') + '</div>'
+                                + '<table><thead><tr><th>Malzeme</th><th>Proje</th><th>Ortalama</th><th>Fark</th></tr></thead><tbody>'
+                                + rows + '</tbody></table>';
+
+                            const canvasRect = context.chart.canvas.getBoundingClientRect();
+                            const containerRect = tooltipEl.parentElement.getBoundingClientRect();
+                            tooltipEl.style.opacity = 1;
+                            tooltipEl.style.left = (canvasRect.left - containerRect.left + tooltip.caretX + 12) + 'px';
+                            tooltipEl.style.top = (canvasRect.top - containerRect.top + tooltip.caretY + 12) + 'px';
                         }
                     }
                 },

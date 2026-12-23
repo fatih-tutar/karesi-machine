@@ -81,7 +81,7 @@ class AdminPagesTest extends TestCase
         }
     }
 
-    public function test_finance_material_chart_includes_average_point(): void
+    public function test_finance_material_chart_includes_average_for_tooltip(): void
     {
         [$material, , $company, $project] = $this->seedDomain();
         $second = Project::create([
@@ -103,8 +103,11 @@ class AdminPagesTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('"Ortalama"', $html);
-        $this->assertMatchesRegularExpression('/"data":\[[0-9.,]+,70\]/', $html);
+        $this->assertStringNotContainsString('"Ortalama"', $html);
+        $this->assertStringContainsString('"average":70', $html);
+        $this->assertStringContainsString('productCompareTooltip', $html);
+        $this->assertStringContainsString('Ortalama', $html);
+        $this->assertStringContainsString('Fark', $html);
     }
 
     public function test_accounting_crud_soft_delete_and_usd_rate(): void
