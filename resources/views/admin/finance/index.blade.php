@@ -156,9 +156,30 @@
 
                             const canvasRect = context.chart.canvas.getBoundingClientRect();
                             const containerRect = tooltipEl.parentElement.getBoundingClientRect();
+                            const gap = 12;
+                            const pad = 8;
                             tooltipEl.style.opacity = 1;
-                            tooltipEl.style.left = (canvasRect.left - containerRect.left + tooltip.caretX + 12) + 'px';
-                            tooltipEl.style.top = (canvasRect.top - containerRect.top + tooltip.caretY + 12) + 'px';
+
+                            const tooltipWidth = tooltipEl.offsetWidth;
+                            const tooltipHeight = tooltipEl.offsetHeight;
+                            let pageLeft = canvasRect.left + tooltip.caretX + gap;
+                            if (pageLeft + tooltipWidth > window.innerWidth - pad) {
+                                pageLeft = canvasRect.left + tooltip.caretX - tooltipWidth - gap;
+                            }
+                            if (pageLeft < pad) {
+                                pageLeft = pad;
+                            }
+
+                            let pageTop = canvasRect.top + tooltip.caretY + gap;
+                            if (pageTop + tooltipHeight > window.innerHeight - pad) {
+                                pageTop = canvasRect.top + tooltip.caretY - tooltipHeight - gap;
+                            }
+                            if (pageTop < pad) {
+                                pageTop = pad;
+                            }
+
+                            tooltipEl.style.left = (pageLeft - containerRect.left) + 'px';
+                            tooltipEl.style.top = (pageTop - containerRect.top) + 'px';
                         }
                     }
                 },
