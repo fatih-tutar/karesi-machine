@@ -76,12 +76,43 @@
         }
     });
 
-    new Chart(document.getElementById('productCompareChart'), {
-        type: 'line',
-        data: {
-            labels: {!! json_encode($projectLabels, JSON_UNESCAPED_UNICODE) !!},
-            datasets: {!! json_encode($productDatasets, JSON_UNESCAPED_UNICODE) !!}
-        }
-    });
+    (function () {
+        const labels = {!! json_encode($projectLabels, JSON_UNESCAPED_UNICODE) !!};
+        const datasets = {!! json_encode($productDatasets, JSON_UNESCAPED_UNICODE) !!};
+        const averageIndex = labels.lastIndexOf('Ortalama');
+
+        datasets.forEach(function (dataset) {
+            dataset.segment = {
+                borderColor: function (ctx) {
+                    return averageIndex >= 0 && ctx.p1DataIndex === averageIndex ? 'transparent' : undefined;
+                }
+            };
+        });
+
+        new Chart(document.getElementById('productCompareChart'), {
+            type: 'line',
+            data: { labels: labels, datasets: datasets },
+            options: {
+                responsive: true,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                if (ctx.parsed.y === null) return '';
+                                if (ctx.dataIndex === averageIndex) {
+                                    return ctx.dataset.label + ' ortalama: %' + ctx.parsed.y;
+                                }
+                                return ctx.dataset.label + ': %' + ctx.parsed.y;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: { beginAtZero: true, ticks: { callback: function (v) { return v + '%'; } } }
+                }
+            }
+        });
+    })();
 </script>
 @endpush

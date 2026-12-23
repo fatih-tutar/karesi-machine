@@ -81,6 +81,32 @@ class AdminPagesTest extends TestCase
         }
     }
 
+    public function test_finance_material_chart_includes_average_point(): void
+    {
+        [$material, , $company, $project] = $this->seedDomain();
+        $second = Project::create([
+            'name' => 'Ankara',
+            'recorded_on' => '2026-02-01',
+            'include_in_reports' => true,
+            'is_deleted' => false,
+        ]);
+
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 250]);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 750]);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $second->id, 'amount_try' => 400]);
+        $this->entry(['project_id' => $second->id, 'amount_try' => 600]);
+
+        Http::fake(['www.tcmb.gov.tr/*' => Http::response('', 404)]);
+
+        $html = $this->actingAs(User::factory()->create())
+            ->get('/finance')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('"Ortalama"', $html);
+        $this->assertMatchesRegularExpression('/"data":\[[0-9.,]+,70\]/', $html);
+    }
+
     public function test_accounting_crud_soft_delete_and_usd_rate(): void
     {
         [$material, , $company, $project] = $this->seedDomain();

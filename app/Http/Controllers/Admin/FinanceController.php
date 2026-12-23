@@ -131,18 +131,37 @@ class FinanceController extends Controller
             $projectLabels[$projectId] = $projects[$projectId] ?? '-';
         }
 
+        $projectIds = array_keys($projectLabels);
+        $projectCount = count($projectIds);
+        $labels = array_values($projectLabels);
+        if ($projectCount > 0) {
+            $labels[] = 'Ortalama';
+        }
+
         $datasets = [];
         foreach ($chartData as $materialId => $perProject) {
+            $values = array_map(fn ($pid) => $perProject[$pid] ?? 0, $projectIds);
+            $pointRadius = array_fill(0, $projectCount, 3);
+            $pointHoverRadius = array_fill(0, $projectCount, 5);
+
+            if ($projectCount > 0) {
+                $values[] = round(array_sum($values) / $projectCount, 2);
+                $pointRadius[] = 8;
+                $pointHoverRadius[] = 11;
+            }
+
             $datasets[] = [
                 'label' => $materials[$materialId] ?? 'Malzeme',
-                'data' => array_map(fn ($pid) => $perProject[$pid] ?? 0, array_keys($projectLabels)),
+                'data' => $values,
                 'tension' => 0.3,
                 'fill' => false,
+                'pointRadius' => $pointRadius,
+                'pointHoverRadius' => $pointHoverRadius,
             ];
         }
 
         return [
-            'projectLabels' => array_values($projectLabels),
+            'projectLabels' => $labels,
             'productDatasets' => $datasets,
         ];
     }
