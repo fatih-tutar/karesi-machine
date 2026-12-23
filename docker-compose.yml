@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    container_name: tradeops-app
+    container_name: karesi-machine-app
     restart: unless-stopped
     working_dir: /var/www/html
     volumes:
@@ -14,11 +14,11 @@ services:
       postgres:
         condition: service_healthy
     networks:
-      - tradeops
+      - karesi-machine
 
   nginx:
     image: nginx:1.27-alpine
-    container_name: tradeops-nginx
+    container_name: karesi-machine-nginx
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8090}:80"
@@ -28,11 +28,11 @@ services:
     depends_on:
       - app
     networks:
-      - tradeops
+      - karesi-machine
 
   postgres:
     image: postgres:16-alpine
-    container_name: tradeops-postgres
+    container_name: karesi-machine-postgres
     restart: unless-stopped
     ports:
       - "${FORWARD_DB_PORT:-5433}:5432"
@@ -41,6 +41,7 @@ services:
       POSTGRES_USER: "${DB_USERNAME:-tradeops}"
       POSTGRES_PASSWORD: "${DB_PASSWORD:-secret}"
     volumes:
+      # Keep legacy volume name so existing local DB data is preserved.
       - tradeops-postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-tradeops} -d ${DB_DATABASE:-tradeops}"]
@@ -48,11 +49,11 @@ services:
       timeout: 5s
       retries: 20
     networks:
-      - tradeops
+      - karesi-machine
 
   pgadmin:
     image: dpage/pgadmin4:8
-    container_name: tradeops-pgadmin
+    container_name: karesi-machine-pgadmin
     restart: unless-stopped
     ports:
       - "${FORWARD_PGADMIN_PORT:-8091}:80"
@@ -65,10 +66,10 @@ services:
       postgres:
         condition: service_healthy
     networks:
-      - tradeops
+      - karesi-machine
 
 networks:
-  tradeops:
+  karesi-machine:
     driver: bridge
 
 volumes:
