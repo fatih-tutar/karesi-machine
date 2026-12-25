@@ -155,7 +155,7 @@ class AdminPagesTest extends TestCase
         $this->assertStringContainsString('$4,985', $html); // 5000 - (10+5)
         $this->assertStringContainsString('15.000 TL', $html);
         $this->assertStringContainsString('1.500 TL', $html); // total expense including replacement
-        $this->assertStringContainsString('%100', $html); // 249250/250000
+        $this->assertStringContainsString('%33233', $html); // 249250/750
     }
 
     public function test_accounting_crud_soft_delete_and_usd_rate(): void

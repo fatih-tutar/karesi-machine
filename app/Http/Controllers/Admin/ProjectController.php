@@ -59,7 +59,7 @@ class ProjectController extends Controller
                 'sales_usd' => $salesUsd,
                 'profit' => $profit,
                 'profit_usd' => $profitUsd,
-                'profit_percent' => $sales > 0 ? ($profit / $sales) * 100 : null,
+                'profit_percent' => $initialTry > 0 ? ($profit / $initialTry) * 100 : null,
             ];
         });
 
@@ -123,7 +123,7 @@ class ProjectController extends Controller
             'salesUsd' => $salesUsd,
             'profit' => $profit,
             'profitUsd' => $salesUsd - $initialUsd,
-            'profitPercent' => $sales > 0 ? ($profit / $sales) * 100 : null,
+            'profitPercent' => $initialTry > 0 ? ($profit / $initialTry) * 100 : null,
             ...AccountingController::selectLists(),
         ]);
     }
