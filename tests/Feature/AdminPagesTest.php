@@ -130,6 +130,34 @@ class AdminPagesTest extends TestCase
         $this->assertStringNotContainsString('"product_try":1000', $html);
     }
 
+    public function test_project_profit_uses_sale_price_and_first_costs(): void
+    {
+        [$material, , $company, $project] = $this->seedDomain();
+        $project->update(['sale_amount' => 250000, 'sale_amount_usd' => 5000, 'show_in_profit_chart' => true]);
+
+        $this->entry(['project_id' => $project->id, 'amount_try' => 500, 'amount_usd' => 10, 'recorded_on' => '2026-01-10']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 250, 'amount_usd' => 5, 'recorded_on' => '2026-01-15']);
+        $this->entry(['material_id' => $material->id, 'company_id' => $company->id, 'project_id' => $project->id, 'amount_try' => 750, 'amount_usd' => 15, 'recorded_on' => '2026-03-01']);
+        $this->entry(['type' => 1, 'project_id' => $project->id, 'amount_try' => 15000, 'amount_usd' => 292]);
+
+        Http::fake(['www.tcmb.gov.tr/*' => Http::response('', 404)]);
+
+        $html = $this->actingAs(User::factory()->create())
+            ->get('/projects')
+            ->assertOk()
+            ->assertSee('Satış Fiyatı', false)
+            ->assertSee('Toplam Gelir', false)
+            ->assertSee('İlk Maliyet', false)
+            ->assertSee('Toplam Gider', false)
+            ->getContent();
+
+        $this->assertStringContainsString('249.250 TL', $html); // 250000 - (500+250)
+        $this->assertStringContainsString('$4,985', $html); // 5000 - (10+5)
+        $this->assertStringContainsString('15.000 TL', $html);
+        $this->assertStringContainsString('1.500 TL', $html); // total expense including replacement
+        $this->assertStringContainsString('%100', $html); // 249250/250000
+    }
+
     public function test_accounting_crud_soft_delete_and_usd_rate(): void
     {
         [$material, , $company, $project] = $this->seedDomain();
@@ -210,6 +238,9 @@ class AdminPagesTest extends TestCase
         $this->delete("/companies/{$company->id}");
         $this->assertTrue($company->fresh()->is_deleted);
 
+        $xml = '<Tarih_Date><Currency CurrencyCode="USD"><ForexSelling>40,0000</ForexSelling></Currency></Tarih_Date>';
+        Http::fake(['www.tcmb.gov.tr/*' => Http::response($xml, 200)]);
+
         $this->post('/projects', ['name' => 'Proje'])->assertRedirect('/projects');
         $project = Project::first();
         $this->put("/projects/{$project->id}", [
@@ -224,6 +255,7 @@ class AdminPagesTest extends TestCase
         $this->assertTrue($project->show_in_profit_chart);
         $this->assertFalse($project->include_in_reports);
         $this->assertSame('2500000.00', (string) $project->sale_amount);
+        $this->assertSame('62500.00', (string) $project->sale_amount_usd);
         $this->assertSame(2500000.0, $project->salesForProfit(100000.0));
         $this->delete("/projects/{$project->id}");
         $this->assertTrue($project->fresh()->is_deleted);

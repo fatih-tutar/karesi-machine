@@ -29,10 +29,14 @@
             <tr>
                 <th>#</th>
                 <th>Proje Adı</th>
-                <th>Maliyet</th>
-                <th>Maliyet $</th>
-                <th>Satış</th>
-                <th>Satış $</th>
+                <th>İlk Maliyet</th>
+                <th>İlk Maliyet $</th>
+                <th>Toplam Gider</th>
+                <th>Toplam Gider $</th>
+                <th>Satış Fiyatı</th>
+                <th>Satış Fiyatı $</th>
+                <th>Toplam Gelir</th>
+                <th>Toplam Gelir $</th>
                 <th>Kâr TL</th>
                 <th>Kâr USD</th>
                 <th>Kâr Yüzde</th>
@@ -48,14 +52,25 @@
                     <td>
                         <a href="{{ route('projects.show', $project) }}" class="project-name {{ $project->is_sold ? 'sold' : 'not-sold' }}">{{ $project->name }}</a>
                     </td>
+                    <td>{{ number_format($row->initial_cost, 0, ',', '.') }} TL</td>
+                    <td>${{ number_format($row->initial_cost_usd, 0, ',', '.') }}</td>
                     <td>{{ number_format($row->outgoing, 0, ',', '.') }} TL</td>
                     <td>${{ number_format($row->outgoing_usd, 0, ',', '.') }}</td>
-                    <td @if ($project->sale_amount !== null) title="Tahsilat: {{ number_format($row->incoming, 0, ',', '.') }} TL"@endif>
-                        {{ number_format($row->sales, 0, ',', '.') }} TL
+                    <td>
                         @if ($project->sale_amount !== null)
-                            <span class="text-muted small">(anlaşılan)</span>
+                            {{ number_format($row->sales, 0, ',', '.') }} TL
+                        @else
+                            <span class="text-muted">-</span>
                         @endif
                     </td>
+                    <td>
+                        @if ($project->sale_amount !== null)
+                            ${{ number_format($row->sales_usd, 0, ',', '.') }}
+                        @else
+                            <span class="text-muted">-</span>
+                        @endif
+                    </td>
+                    <td>{{ number_format($row->incoming, 0, ',', '.') }} TL</td>
                     <td>${{ number_format($row->incoming_usd, 0, ',', '.') }}</td>
                     <td>{{ number_format($row->profit, 0, ',', '.') }} TL</td>
                     <td>${{ number_format($row->profit_usd, 0, ',', '.') }}</td>
@@ -97,7 +112,7 @@
                         <input type="number" step="0.01" min="0" name="sale_amount" class="form-control form-control-sm"
                                value="{{ $project->sale_amount !== null ? $project->sale_amount : '' }}"
                                placeholder="Anlaşılan satış tutarı">
-                        <div class="form-text">Boş bırakılırsa kâr hesabında tahsilatlar kullanılır.</div>
+                        <div class="form-text">Boş bırakılırsa kâr hesabında tahsilatlar kullanılır. Dolar karşılığı proje tarihindeki kurla hesaplanır.</div>
 
                         <div class="form-check mt-2">
                             <input class="form-check-input" type="checkbox" name="include_in_reports" value="1" id="includeInReports{{ $project->id }}" @checked($project->include_in_reports)>
@@ -218,8 +233,8 @@
                                 afterLabel: function (context) {
                                     const i = context.dataIndex;
                                     return [
-                                        'Maliyet: ' + formatTry(chartOutgoing[i]),
-                                        'Satış: ' + formatTry(chartIncoming[i]),
+                                        'İlk maliyet: ' + formatTry(chartOutgoing[i]),
+                                        'Satış fiyatı: ' + formatTry(chartIncoming[i]),
                                     ];
                                 }
                             }

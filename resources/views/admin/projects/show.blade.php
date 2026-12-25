@@ -7,22 +7,24 @@
     <h2 class="m-0">{{ $project->name }}</h2>
     <div class="d-flex gap-2 align-items-center flex-wrap">
         <div class="card text-bg-danger p-2" style="min-width: 95px; font-size:12px;">
-            <div class="text-center"><div style="font-weight:bold; font-size:14px;">📦 Maliyet: {{ number_format($outgoing, 0, ',', '.') }} TL</div></div>
+            <div class="text-center">
+                <div style="font-weight:bold; font-size:14px;">📦 İlk maliyet: {{ number_format($initialCost, 0, ',', '.') }} TL</div>
+                <div class="small opacity-75">Toplam gider: {{ number_format($outgoing, 0, ',', '.') }} TL</div>
+            </div>
         </div>
         <div class="card text-bg-success p-2" style="min-width: 95px; font-size:12px;">
             <div class="text-center">
                 <div style="font-weight:bold; font-size:14px;">💰 Satış: {{ number_format($sales, 0, ',', '.') }} TL</div>
-                @if ($project->sale_amount !== null)
-                    <div class="small opacity-75">Tahsilat: {{ number_format($incoming, 0, ',', '.') }} TL</div>
-                @endif
+                <div class="small opacity-75">Tahsilat: {{ number_format($incoming, 0, ',', '.') }} TL</div>
             </div>
         </div>
         <div class="card text-bg-primary p-2" style="min-width: 95px; font-size:12px;">
             <div class="text-center">
                 <div style="font-weight:bold; font-size:14px;">
-                    💹 Kâr: {{ number_format($sales - $outgoing, 0, ',', '.') }} TL
+                    💹 Kâr: {{ number_format($profit, 0, ',', '.') }} TL
                     @if ($profitPercent !== null)(%{{ round($profitPercent) }})@endif
                 </div>
+                <div class="small opacity-75">${{ number_format($profitUsd, 0, ',', '.') }}</div>
             </div>
         </div>
         <a href="{{ route('projects.index') }}" class="btn btn-outline-secondary btn-sm">← Tüm Projeler</a>

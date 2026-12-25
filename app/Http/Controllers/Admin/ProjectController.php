@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AccountingEntry;
 use App\Models\Project;
+use App\Services\TcmbExchangeRate;
+use App\Support\ChartExpenseTotals;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ProjectController extends Controller
 {
+    public function __construct(private readonly TcmbExchangeRate $rates) {}
+
     public function index(): View
     {
         $sumFor = fn (int $type) => fn ($q) => $q->where('is_deleted', false)->where('type', $type);
@@ -24,13 +28,24 @@ class ProjectController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        // Use stored USD amounts from accounting entries — avoid live TCMB calls on list load.
-        $rows = $projects->map(function (Project $project) {
+        $initialCosts = [];
+        foreach (ChartExpenseTotals::countableExpenses($projects->pluck('id')->all()) as $entry) {
+            $initialCosts[$entry->project_id] ??= ['try' => 0.0, 'usd' => 0.0];
+            $initialCosts[$entry->project_id]['try'] += (float) $entry->amount_try;
+            $initialCosts[$entry->project_id]['usd'] += (float) $entry->amount_usd;
+        }
+
+        $rows = $projects->map(function (Project $project) use ($initialCosts) {
             $incoming = (float) $project->incoming;
             $outgoing = (float) $project->outgoing;
             $incomingUsd = (float) $project->incoming_usd;
             $outgoingUsd = (float) $project->outgoing_usd;
+            $initialTry = (float) ($initialCosts[$project->id]['try'] ?? 0);
+            $initialUsd = (float) ($initialCosts[$project->id]['usd'] ?? 0);
             $sales = $project->salesForProfit($incoming);
+            $salesUsd = $project->salesUsdForProfit($sales, $incomingUsd, $initialTry, $initialUsd, $incoming);
+            $profit = $sales - $initialTry;
+            $profitUsd = $salesUsd - $initialUsd;
 
             return (object) [
                 'project' => $project,
@@ -38,16 +53,18 @@ class ProjectController extends Controller
                 'outgoing' => $outgoing,
                 'incoming_usd' => $incomingUsd,
                 'outgoing_usd' => $outgoingUsd,
+                'initial_cost' => $initialTry,
+                'initial_cost_usd' => $initialUsd,
                 'sales' => $sales,
-                'profit' => $sales - $outgoing,
-                'profit_usd' => $incomingUsd - $outgoingUsd,
-                'profit_percent' => $outgoing > 0 ? (($sales - $outgoing) / $outgoing) * 100 : null,
+                'sales_usd' => $salesUsd,
+                'profit' => $profit,
+                'profit_usd' => $profitUsd,
+                'profit_percent' => $sales > 0 ? ($profit / $sales) * 100 : null,
             ];
         });
 
-        // Profit chart: oldest on the left.
         $chartRows = $rows
-            ->filter(fn ($r) => $r->project->show_in_profit_chart && $r->outgoing > 0)
+            ->filter(fn ($r) => $r->project->show_in_profit_chart && $r->initial_cost > 0 && $r->sales > 0)
             ->reverse()
             ->values();
 
@@ -55,7 +72,7 @@ class ProjectController extends Controller
             'rows' => $rows,
             'profitChartLabels' => $chartRows->map(fn ($r) => $r->project->name)->all(),
             'profitChartValues' => $chartRows->map(fn ($r) => round($r->profit_percent, 2))->all(),
-            'profitChartOutgoing' => $chartRows->map(fn ($r) => round($r->outgoing, 2))->all(),
+            'profitChartOutgoing' => $chartRows->map(fn ($r) => round($r->initial_cost, 2))->all(),
             'profitChartIncoming' => $chartRows->map(fn ($r) => round($r->sales, 2))->all(),
         ]);
     }
@@ -72,8 +89,20 @@ class ProjectController extends Controller
             ->get();
 
         $outgoing = (float) $entries->where('type', AccountingEntry::TYPE_EXPENSE)->sum('amount_try');
+        $outgoingUsd = (float) $entries->where('type', AccountingEntry::TYPE_EXPENSE)->sum('amount_usd');
         $incoming = (float) $entries->where('type', AccountingEntry::TYPE_INCOME)->sum('amount_try');
+        $incomingUsd = (float) $entries->where('type', AccountingEntry::TYPE_INCOME)->sum('amount_usd');
+
+        $initialTry = 0.0;
+        $initialUsd = 0.0;
+        foreach (ChartExpenseTotals::countableExpenses([$project->id]) as $entry) {
+            $initialTry += (float) $entry->amount_try;
+            $initialUsd += (float) $entry->amount_usd;
+        }
+
         $sales = $project->salesForProfit($incoming);
+        $salesUsd = $project->salesUsdForProfit($sales, $incomingUsd, $initialTry, $initialUsd, $incoming);
+        $profit = $sales - $initialTry;
 
         $otherProjects = Project::active()
             ->where('id', '!=', $project->id)
@@ -85,9 +114,16 @@ class ProjectController extends Controller
             'entries' => $entries,
             'otherProjects' => $otherProjects,
             'outgoing' => $outgoing,
+            'outgoingUsd' => $outgoingUsd,
             'incoming' => $incoming,
+            'incomingUsd' => $incomingUsd,
+            'initialCost' => $initialTry,
+            'initialCostUsd' => $initialUsd,
             'sales' => $sales,
-            'profitPercent' => $outgoing > 0 ? (($sales - $outgoing) / $outgoing) * 100 : null,
+            'salesUsd' => $salesUsd,
+            'profit' => $profit,
+            'profitUsd' => $salesUsd - $initialUsd,
+            'profitPercent' => $sales > 0 ? ($profit / $sales) * 100 : null,
             ...AccountingController::selectLists(),
         ]);
     }
@@ -141,12 +177,21 @@ class ProjectController extends Controller
             'sale_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $saleAmount = $data['sale_amount'] !== null && $data['sale_amount'] !== ''
+            ? $data['sale_amount']
+            : null;
+        $saleAmountUsd = null;
+
+        if ($saleAmount !== null) {
+            $rate = $this->rates->getUsdRate($data['recorded_on']);
+            $saleAmountUsd = $rate ? round(((float) $saleAmount) / $rate, 2) : null;
+        }
+
         $project->update([
             'name' => $data['name'],
             'recorded_on' => $data['recorded_on'],
-            'sale_amount' => $data['sale_amount'] !== null && $data['sale_amount'] !== ''
-                ? $data['sale_amount']
-                : null,
+            'sale_amount' => $saleAmount,
+            'sale_amount_usd' => $saleAmountUsd,
             'include_in_reports' => $request->boolean('include_in_reports'),
             'show_in_profit_chart' => $request->boolean('show_in_profit_chart'),
             'is_sold' => $request->boolean('is_sold'),
